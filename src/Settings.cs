@@ -17,7 +17,7 @@ namespace ArcBright
         public int Brightness = BrightnessDefault;   // -50..50, added to the output (x / 200)
         public int Contrast = ContrastDefault;       // percent
         public int Gamma = GammaDefault;             // x100; above 100 lifts the shadows
-        public int Saturation = SaturationDefault;   // AMD driver units, 100 = normal
+        public int Saturation = SaturationDefault;   // 100 = normal; AMD driver units, mapped onto NVIDIA digital vibrance
         public string Targets = DefaultTargets;      // process names, comma separated
         public bool Enabled = true;
         public bool TrayHintShown;

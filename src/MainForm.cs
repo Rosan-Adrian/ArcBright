@@ -152,10 +152,11 @@ namespace ArcBright
             root.Controls.Add(sliders);
 
             lblColourNote.AutoSize = true;
+            lblColourNote.MaximumSize = new Size(S(400), 0);
             lblColourNote.ForeColor = Amber;
             lblColourNote.Margin = new Padding(S(2), 0, 0, S(4));
             root.Controls.Add(lblColourNote);
-            if (engine.Amd.Available)
+            if (engine.ColourAvailable)
             {
                 lblColourNote.Visible = false;
             }
@@ -353,7 +354,8 @@ namespace ArcBright
             btnBright.Text = Lang.T("Bright", "Luminos");
             btnBrighter.Text = Lang.T("Brighter", "Foarte luminos");
             btnCronos.Text = "Cronos Bright";
-            lblColourNote.Text = string.Format(Lang.T("Colour needs an AMD Radeon card ({0}).", "Culoarea merge doar pe plăci AMD Radeon ({0})."), engine.Amd.Error);
+            lblColourNote.Text = string.Format(Lang.T("Colour needs an AMD Radeon or NVIDIA GeForce card ({0}).",
+                "Culoarea merge doar pe plăci AMD Radeon sau NVIDIA GeForce ({0})."), engine.ColourError);
             lblGame.Text = Lang.T("Game:", "Joc:");
             if (pickTimer.Enabled)
             {
@@ -374,7 +376,8 @@ namespace ArcBright
             tips.SetToolTip(rowContrast.Caption, Lang.T("Spreads dark and light apart.", "Depărtează întunericul de lumină."));
             tips.SetToolTip(rowGamma.Caption, Lang.T("Lifts the shadows, so you see into dark corners. Start here.",
                 "Luminează umbrele, ca să vezi în colțurile întunecate. Începe cu asta."));
-            tips.SetToolTip(rowSaturation.Caption, Lang.T("Colour saturation through the AMD driver.", "Saturația culorilor, prin driverul AMD."));
+            tips.SetToolTip(rowSaturation.Caption, Lang.T("Colour saturation through the graphics driver: Saturation on AMD, Digital vibrance on NVIDIA.",
+                "Saturația culorilor, prin driverul plăcii video: Saturation pe AMD, Digital vibrance pe NVIDIA."));
             tips.SetToolTip(txtTargets, Lang.T("The game's process name. Arc Raiders is PioneerGame. Several: separate with commas.",
                 "Numele procesului jocului. Arc Raiders este PioneerGame. Mai multe: separă cu virgulă."));
             tips.SetToolTip(btnPick, Lang.T("Click, then switch to the game within 5 seconds.", "Apasă, apoi treci în joc în 5 secunde."));

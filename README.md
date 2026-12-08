@@ -10,7 +10,9 @@ Brightness, contrast, gamma and colour. Alt-Tab and your screen is back to norma
 Arc Raiders has no gamma slider, and NVIDIA's game filters are blocked in it. ArcBright changes the picture at the display level instead, and only while the game's window is in front:
 
 - **Gamma, brightness, contrast** through the Windows gamma ramp. Works on every GPU, in fullscreen and borderless.
-- **Colour (saturation)** through the AMD driver, the same setting as *Custom Color → Saturation* in AMD Software: Adrenalin. Needs an AMD Radeon card.
+- **Colour (saturation)** through the graphics driver, picked by itself:
+  - **AMD Radeon:** the same setting as *Custom Color → Saturation* in AMD Software: Adrenalin.
+  - **NVIDIA GeForce:** the same setting as *Digital vibrance* in the NVIDIA Control Panel. Colour 100 % is the driver's normal (50 % vibrance), 150 % is 75 % vibrance, 200 % is 100 %.
 - **Only on the game's screen.** With two monitors, the other one is left alone.
 - **Off on Alt-Tab**, back on when you return to the game. Also off when you exit ArcBright. If it is ever killed while on, it puts the screen back the next time it starts.
 - One small EXE, no installation, no runtime to download. English and Romanian.
@@ -42,11 +44,12 @@ HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ICM  ->  GdiIcmGammaRange = 25
 
 - **HDR must be off** in Windows for the gamma part. With HDR on, Windows ignores gamma ramps.
 - **Night light** and other gamma tools (f.lux, BrightRaider, monitor software) fight over the same ramp. Use one at a time.
-- **Colour on NVIDIA or Intel** is not supported. Brightness, contrast and gamma work on any card.
+- **Colour on Intel** is not supported. Brightness, contrast and gamma work on any card.
+- **Colour is absolute:** 100 % sets the driver's normal while the game is in front, even if you had set more vibrance or saturation in the driver's own panel. Alt-Tab puts your own value back.
 
 ## Anti-cheat
 
-ArcBright does **not** touch the game: no injection, no reading or writing game memory, no files changed, no input sent. It reads which window is in front and its process name from the Windows process list, then changes the display's gamma ramp and the AMD driver's saturation, like a control panel would. No anti-cheat vendor has confirmed or ruled anything out for tools like this, so use it at your own risk.
+ArcBright does **not** touch the game: no injection, no reading or writing game memory, no files changed, no input sent. It reads which window is in front and its process name from the Windows process list, then changes the display's gamma ramp and the AMD saturation or NVIDIA digital vibrance, like a control panel would. No anti-cheat vendor has confirmed or ruled anything out for tools like this, so use it at your own risk.
 
 ## How it works
 
@@ -55,12 +58,13 @@ ArcBright does **not** touch the game: no injection, no reading or writing game 
 | [`src/Engine.cs`](src/Engine.cs) | Watches the window in front (`SetWinEventHook`, plus a 1 s check) and turns the colours on or off |
 | [`src/GammaController.cs`](src/GammaController.cs) | Builds the curve on top of the display's own ramp, `SetDeviceGammaRamp`, steps back if Windows refuses |
 | [`src/AmdColor.cs`](src/AmdColor.cs) | AMD Display Library (`atiadlxx.dll`): finds the AMD display behind the Windows screen, sets saturation |
+| [`src/NvidiaColor.cs`](src/NvidiaColor.cs) | NVAPI (`nvapi64.dll`): finds the NVIDIA display behind the Windows screen, sets digital vibrance |
 | [`src/Recovery.cs`](src/Recovery.cs) | Saves the original values to disk while a change is on, restores them after a crash |
 | [`src/MainForm.cs`](src/MainForm.cs) | The window, tray icon, hotkey and settings |
 
 Settings are kept in `%APPDATA%\ArcBright\settings.ini`.
 
-**Something wrong?** Run `ArcBright.exe --diag` and attach `%APPDATA%\ArcBright\diag.txt` to an [issue](../../issues). It lists your screens, what Windows accepts and what the AMD driver reports, and the screen flashes briefly while it tests.
+**Something wrong?** Run `ArcBright.exe --diag` and attach `%APPDATA%\ArcBright\diag.txt` to an [issue](../../issues). It lists your screens, what Windows accepts and what the AMD or NVIDIA driver reports, and the screen flashes briefly while it tests.
 
 ## Build it yourself
 
@@ -80,7 +84,7 @@ Untick *Start with Windows*, right-click the tray icon → *Exit*, delete `ArcBr
 2. Mută întâi **Gamma**: luminează umbrele fără să ardă cerul. Sau apasă *Luminos* / *Foarte luminos*.
 3. Pornește jocul: starea devine verde, *Activ*, cât timp jocul e în față.
 
-- **Culoarea** merge doar pe plăci AMD Radeon; luminozitatea, contrastul și gamma pe orice placă.
+- **Culoarea** merge pe plăci AMD Radeon (Saturation) și NVIDIA GeForce (Digital vibrance), alege singur; luminozitatea, contrastul și gamma pe orice placă.
 - **Ctrl + Alt + B** pornește / oprește, și din joc.
 - Închizi fereastra și ArcBright rămâne lângă ceas; click dreapta pe soare → *Ieșire*.
 - **HDR** trebuie să fie oprit în Windows.

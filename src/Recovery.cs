@@ -68,8 +68,30 @@ namespace ArcBright
             TryDelete(SaturationFile(adapter, display));
         }
 
+        public void SaveVibrance(string device, int level, bool extended)
+        {
+            string file = VibranceFile(device);
+            if (File.Exists(file))
+            {
+                return;
+            }
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllLines(file, new[] { device, level.ToString(CultureInfo.InvariantCulture), extended ? "extended" : "standard" }, Encoding.ASCII);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        public void ClearVibrance(string device)
+        {
+            TryDelete(VibranceFile(device));
+        }
+
         // Puts back whatever an earlier run left changed. Returns how many values were restored.
-        public int RestoreLeftovers(AmdColor amd)
+        public int RestoreLeftovers(AmdColor amd, NvidiaColor nvidia)
         {
             if (!Directory.Exists(folder))
             {
@@ -118,17 +140,43 @@ namespace ArcBright
                 }
                 TryDelete(file);
             }
+            foreach (string file in Directory.GetFiles(folder, "vibrance_*.txt"))
+            {
+                try
+                {
+                    string[] lines = File.ReadAllLines(file, Encoding.ASCII);
+                    int level = int.Parse(lines[1], CultureInfo.InvariantCulture);
+                    if (nvidia != null && nvidia.Available && nvidia.SetLevel(lines[0], level, lines[2] == "extended"))
+                    {
+                        restored++;
+                    }
+                }
+                catch (Exception)
+                {
+                }
+                TryDelete(file);
+            }
             return restored;
         }
 
         private string GammaFile(string device)
         {
-            var sb = new StringBuilder("gamma_");
+            return DeviceFile("gamma_", device, ".bin");
+        }
+
+        private string VibranceFile(string device)
+        {
+            return DeviceFile("vibrance_", device, ".txt");
+        }
+
+        private string DeviceFile(string prefix, string device, string extension)
+        {
+            var sb = new StringBuilder(prefix);
             foreach (char c in device)
             {
                 sb.Append(char.IsLetterOrDigit(c) ? c : '_');
             }
-            sb.Append(".bin");
+            sb.Append(extension);
             return Path.Combine(folder, sb.ToString());
         }
 

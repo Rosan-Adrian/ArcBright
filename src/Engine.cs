@@ -26,6 +26,7 @@ namespace ArcBright
 
         public readonly GammaController Gamma;
         public readonly AmdColor Amd;
+        public readonly NvidiaColor Nvidia;
 
         public bool Preview;
         public IntPtr PreviewWindow;
@@ -39,8 +40,20 @@ namespace ArcBright
             this.settings = settings;
             Gamma = new GammaController(recovery);
             Amd = new AmdColor(recovery);
-            recovery.RestoreLeftovers(Amd);
+            Nvidia = new NvidiaColor(recovery);
+            recovery.RestoreLeftovers(Amd, Nvidia);
             GammaStrength = 100;
+        }
+
+        // Colour works when the AMD or the NVIDIA driver can change at least one screen.
+        public bool ColourAvailable
+        {
+            get { return Amd.Available || Nvidia.Available; }
+        }
+
+        public string ColourError
+        {
+            get { return "AMD: " + Amd.Error + ", NVIDIA: " + Nvidia.Error; }
         }
 
         public void Evaluate()
@@ -84,6 +97,10 @@ namespace ArcBright
                 {
                     Amd.Apply(device, settings.Saturation);
                 }
+                if (Nvidia.Available)
+                {
+                    Nvidia.Apply(device, settings.Saturation);
+                }
                 appliedKey = key;
             }
             activeDevice = device;
@@ -99,6 +116,10 @@ namespace ArcBright
             if (Amd.Available)
             {
                 Amd.RestoreAll();
+            }
+            if (Nvidia.Available)
+            {
+                Nvidia.RestoreAll();
             }
             activeDevice = null;
             appliedKey = null;
@@ -155,6 +176,7 @@ namespace ArcBright
         {
             RestoreAll();
             Amd.Dispose();
+            Nvidia.Dispose();
         }
     }
 }

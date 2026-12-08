@@ -79,6 +79,37 @@ namespace ArcBright
                 }
             }
 
+            using (var nvidia = new NvidiaColor(recovery))
+            {
+                sb.AppendLine("NVIDIA: " + (nvidia.Available ? "available" : "not available (" + nvidia.Error + ")"));
+                if (nvidia.Available)
+                {
+                    foreach (string line in nvidia.Describe())
+                    {
+                        sb.AppendLine("  " + line);
+                    }
+                    foreach (Screen s in Screen.AllScreens)
+                    {
+                        NvidiaColor.Levels levels;
+                        bool ok = nvidia.Read(s.DeviceName, out levels);
+                        sb.AppendLine(string.Format("  {0}: vibrance get={1} current={2} normal={3} range={4}..{5} ({6})",
+                            s.DeviceName, ok, levels.Current, levels.Default, levels.Min, levels.Max, levels.Extended ? "extended" : "standard"));
+                        if (ok && testChanges)
+                        {
+                            // Through the same path the game uses: colour 150 %, then back.
+                            bool set = nvidia.Apply(s.DeviceName, 150);
+                            Thread.Sleep(300);
+                            NvidiaColor.Levels after, final;
+                            nvidia.Read(s.DeviceName, out after);
+                            nvidia.RestoreAll();
+                            nvidia.Read(s.DeviceName, out final);
+                            sb.AppendLine(string.Format("    colour 150 % = level {0}: {1}, read back {2}; restored, now {3}",
+                                NvidiaColor.ToLevel(150, levels), set, after.Current, final.Current));
+                        }
+                    }
+                }
+            }
+
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
             File.WriteAllText(path, sb.ToString(), Encoding.UTF8);
         }
