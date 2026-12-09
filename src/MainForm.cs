@@ -54,6 +54,12 @@ namespace ArcBright
         private readonly Button btnBright = new Button();
         private readonly Button btnBrighter = new Button();
         private readonly Button btnCronos = new Button();
+        private readonly Label lblProfiles = new Label();
+        private readonly ComboBox cmbProfiles = new ComboBox();
+        private readonly FlowLayoutPanel profileButtons;
+        private readonly Button btnSaveProfile = new Button();
+        private readonly Button btnRenameProfile = new Button();
+        private readonly Button btnDeleteProfile = new Button();
         private readonly Label lblColourNote = new Label();
         private readonly Label lblGame = new Label();
         private readonly TextBox txtTargets = new TextBox();
@@ -70,6 +76,9 @@ namespace ArcBright
         private bool exiting;
         private bool loading;
         private int pickCountdown;
+        private Profiles profiles;
+        private bool fillingProfiles;
+        private string lastProfileName = "";
 
         public MainForm(Settings settings, Engine engine, bool startHidden)
         {
@@ -166,7 +175,7 @@ namespace ArcBright
             }
 
             var presets = Flow();
-            presets.Margin = new Padding(0, S(4), 0, S(8));
+            presets.Margin = new Padding(0, S(4), 0, S(6));
             lblPresets.AutoSize = true;
             lblPresets.Anchor = AnchorStyles.Left;
             lblPresets.Margin = new Padding(S(2), 0, S(8), 0);
@@ -177,6 +186,33 @@ namespace ArcBright
             AddPreset(presets, btnBrighter, 0, 85, 200, 130);
             AddPreset(presets, btnCronos, 5, 85, 200, 150);
             root.Controls.Add(presets);
+
+            // The person's own profiles: a list to choose from, and Save / Rename / Delete under it.
+            var mine = Flow();
+            lblProfiles.AutoSize = true;
+            lblProfiles.Anchor = AnchorStyles.Left;
+            lblProfiles.Margin = new Padding(S(2), 0, S(8), 0);
+            cmbProfiles.DropDownStyle = ComboBoxStyle.DropDownList;
+            cmbProfiles.Width = S(250);
+            cmbProfiles.Anchor = AnchorStyles.Left;
+            cmbProfiles.Margin = new Padding(0);
+            cmbProfiles.SelectedIndexChanged += OnProfileChosen;
+            mine.Controls.Add(lblProfiles);
+            mine.Controls.Add(cmbProfiles);
+            root.Controls.Add(mine);
+            profileButtons = Flow();
+            foreach (Button b in new[] { btnSaveProfile, btnRenameProfile, btnDeleteProfile })
+            {
+                b.AutoSize = true;
+                b.Margin = new Padding(0, 0, S(6), 0);
+                profileButtons.Controls.Add(b);
+            }
+            btnSaveProfile.Click += OnSaveProfileClick;
+            btnRenameProfile.Click += OnRenameProfileClick;
+            btnDeleteProfile.Click += OnDeleteProfileClick;
+            root.Controls.Add(profileButtons);
+            profiles = Profiles.Load();
+            FillProfiles(null);
 
             var game = Flow();
             lblGame.AutoSize = true;
@@ -322,21 +358,193 @@ namespace ArcBright
         {
             button.AutoSize = true;
             button.Margin = new Padding(0, 0, S(6), 0);
-            button.Click += (s, e) =>
-            {
-                loading = true;
-                rowBrightness.Bar.Value = brightness;
-                rowContrast.Bar.Value = contrast;
-                rowGamma.Bar.Value = gamma;
-                rowSaturation.Bar.Value = saturation;
-                loading = false;
-                settings.Brightness = brightness;
-                settings.Contrast = contrast;
-                settings.Gamma = gamma;
-                settings.Saturation = saturation;
-                OnColoursChanged();
-            };
+            button.Click += (s, e) => SetColours(brightness, contrast, gamma, saturation);
             panel.Controls.Add(button);
+        }
+
+        private void SetColours(int brightness, int contrast, int gamma, int saturation)
+        {
+            loading = true;
+            rowBrightness.Bar.Value = brightness;
+            rowContrast.Bar.Value = contrast;
+            rowGamma.Bar.Value = gamma;
+            rowSaturation.Bar.Value = saturation;
+            loading = false;
+            settings.Brightness = brightness;
+            settings.Contrast = contrast;
+            settings.Gamma = gamma;
+            settings.Saturation = saturation;
+            OnColoursChanged();
+        }
+
+        // Refills the list from profiles; selects `select`, or else a profile that matches the sliders.
+        private void FillProfiles(string select)
+        {
+            fillingProfiles = true;
+            cmbProfiles.BeginUpdate();
+            cmbProfiles.Items.Clear();
+            int dropWidth = cmbProfiles.Width;
+            foreach (Profile p in profiles.Items)
+            {
+                cmbProfiles.Items.Add(p.Name);
+                dropWidth = Math.Max(dropWidth, TextRenderer.MeasureText(p.Name, cmbProfiles.Font).Width + SystemInformation.VerticalScrollBarWidth + S(8));
+            }
+            cmbProfiles.DropDownWidth = dropWidth;
+            Profile chosen = select != null ? profiles.Find(select) : null;
+            if (chosen == null || !chosen.Matches(settings))
+            {
+                chosen = profiles.FindMatch(settings);
+            }
+            cmbProfiles.SelectedIndex = chosen != null ? profiles.Items.IndexOf(chosen) : -1;
+            cmbProfiles.EndUpdate();
+            fillingProfiles = false;
+            UpdateProfileButtons();
+        }
+
+        private Profile SelectedProfile
+        {
+            get { return cmbProfiles.SelectedIndex >= 0 ? profiles.Find((string)cmbProfiles.SelectedItem) : null; }
+        }
+
+        private void UpdateProfileButtons()
+        {
+            bool chosen = cmbProfiles.SelectedIndex >= 0;
+            cmbProfiles.Enabled = cmbProfiles.Items.Count > 0;
+            btnRenameProfile.Enabled = chosen;
+            btnDeleteProfile.Enabled = chosen;
+        }
+
+        // Once the sliders move away from the chosen profile, the list shows none, so choosing it again puts it back.
+        private void SyncProfileSelection()
+        {
+            Profile p = SelectedProfile;
+            if (cmbProfiles.SelectedIndex < 0 || (p != null && p.Matches(settings)))
+            {
+                return;
+            }
+            fillingProfiles = true;
+            cmbProfiles.SelectedIndex = -1;
+            fillingProfiles = false;
+            UpdateProfileButtons();
+        }
+
+        private void OnProfileChosen(object sender, EventArgs e)
+        {
+            if (fillingProfiles)
+            {
+                return;
+            }
+            Profile p = SelectedProfile;
+            if (p != null)
+            {
+                lastProfileName = p.Name;
+                SetColours(p.Brightness, p.Contrast, p.Gamma, p.Saturation);
+            }
+            UpdateProfileButtons();
+        }
+
+        private void OnSaveProfileClick(object sender, EventArgs e)
+        {
+            Profile chosen = SelectedProfile;
+            string name;
+            using (var dialog = new NameDialog(Lang.T("Save profile", "Salvează profilul"), Lang.T("Save", "Salvează"),
+                chosen != null ? chosen.Name : lastProfileName, null,
+                n =>
+                {
+                    Profile same = profiles.Find(n);
+                    return same == null ? null : string.Format(Lang.T("Replaces your profile “{0}”.", "Înlocuiește profilul tău „{0}”."), same.Name);
+                }, scale))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+                name = dialog.ProfileName;
+            }
+            if (ChangeProfiles(p => p.Put(name, settings) != null, name))
+            {
+                lastProfileName = name;
+            }
+        }
+
+        private void OnRenameProfileClick(object sender, EventArgs e)
+        {
+            Profile chosen = SelectedProfile;
+            if (chosen == null)
+            {
+                return;
+            }
+            string oldName = chosen.Name;
+            string name;
+            using (var dialog = new NameDialog(Lang.T("Rename profile", "Redenumește profilul"), Lang.T("Rename", "Redenumește"), oldName,
+                n =>
+                {
+                    Profile other = profiles.Find(n);
+                    return other == null || other == chosen ? null
+                        : string.Format(Lang.T("You already have a profile called “{0}”.", "Ai deja un profil numit „{0}”."), other.Name);
+                }, null, scale))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    return;
+                }
+                name = dialog.ProfileName;
+            }
+            if (name != oldName && ChangeProfiles(p => p.Rename(oldName, name), name)
+                && string.Equals(lastProfileName, oldName, StringComparison.OrdinalIgnoreCase))
+            {
+                lastProfileName = name;
+            }
+        }
+
+        private void OnDeleteProfileClick(object sender, EventArgs e)
+        {
+            Profile chosen = SelectedProfile;
+            if (chosen == null)
+            {
+                return;
+            }
+            string name = chosen.Name;
+            if (MessageBox.Show(this, string.Format(Lang.T("Delete the profile “{0}”? The sliders stay as they are.",
+                    "Ștergi profilul „{0}”? Glisoarele rămân cum sunt."), name),
+                    "ArcBright", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
+            if (ChangeProfiles(p => p.Remove(name), null) && string.Equals(lastProfileName, name, StringComparison.OrdinalIgnoreCase))
+            {
+                lastProfileName = "";
+            }
+        }
+
+        // Reads profiles.ini again (it may have been edited by hand), changes it and writes it at once.
+        private bool ChangeProfiles(Func<Profiles, bool> change, string select)
+        {
+            Profiles fresh = Profiles.Load();
+            string error = fresh.Error;
+            if (error == null)
+            {
+                if (!change(fresh))
+                {
+                    profiles = fresh;
+                    FillProfiles(null);
+                    return false;
+                }
+                try
+                {
+                    fresh.Save();
+                    profiles = fresh;
+                    FillProfiles(select);
+                    return true;
+                }
+                catch (Exception ex)
+                {
+                    error = ex.Message;
+                }
+            }
+            MessageBox.Show(this, string.Format(Lang.T("Could not save your profiles in {0}\n\n{1}", "Nu am putut salva profilele în {0}\n\n{1}"),
+                Profiles.FilePath, error), "ArcBright", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
 
         private void ApplyTexts()
@@ -354,6 +562,12 @@ namespace ArcBright
             btnBright.Text = Lang.T("Bright", "Luminos");
             btnBrighter.Text = Lang.T("Brighter", "Foarte luminos");
             btnCronos.Text = "Cronos Bright";
+            lblProfiles.Text = Lang.T("My profiles:", "Profilele mele:");
+            btnSaveProfile.Text = Lang.T("Save…", "Salvează…");
+            btnRenameProfile.Text = Lang.T("Rename…", "Redenumește…");
+            btnDeleteProfile.Text = Lang.T("Delete", "Șterge");
+            // The buttons sit under the list, so they start where it starts.
+            profileButtons.Margin = new Padding(lblProfiles.Margin.Left + lblProfiles.PreferredWidth + lblProfiles.Margin.Right, S(4), 0, S(8));
             lblColourNote.Text = string.Format(Lang.T("Colour needs an AMD Radeon or NVIDIA GeForce card ({0}).",
                 "Culoarea merge doar pe plăci AMD Radeon sau NVIDIA GeForce ({0})."), engine.ColourError);
             lblGame.Text = Lang.T("Game:", "Joc:");
@@ -380,6 +594,8 @@ namespace ArcBright
                 "Saturația culorilor, prin driverul plăcii video: Saturation pe AMD, Digital vibrance pe NVIDIA."));
             tips.SetToolTip(txtTargets, Lang.T("The game's process name. Arc Raiders is PioneerGame. Several: separate with commas.",
                 "Numele procesului jocului. Arc Raiders este PioneerGame. Mai multe: separă cu virgulă."));
+            tips.SetToolTip(cmbProfiles, Lang.T("Your own profiles. Choose one to use it.", "Profilele tale. Alege unul ca să-l folosești."));
+            tips.SetToolTip(btnSaveProfile, Lang.T("Saves the four sliders under a name you choose.", "Salvează cele patru glisoare sub un nume ales de tine."));
             tips.SetToolTip(btnPick, Lang.T("Click, then switch to the game within 5 seconds.", "Apasă, apoi treci în joc în 5 secunde."));
 
             UpdateRange();
@@ -478,6 +694,7 @@ namespace ArcBright
 
         private void OnColoursChanged()
         {
+            SyncProfileSelection();
             RefreshState(false);
             ScheduleSave();
         }
