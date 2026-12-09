@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The artifact configuration for SignPath: paste it into the ArcBright project in SignPath
+     (Artifact configurations > Add > Custom). The GitHub action uploads bin\ArcBright.exe as a ZIP
+     and passes the version from Cargo.toml, which stamp.rs also writes into the EXE. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="ArcBright.exe" product-name="ArcBright" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

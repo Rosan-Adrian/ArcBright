@@ -1,0 +1,2 @@
+# Windows batch files need CRLF line endings, also on the GitHub Actions machines.
+*.cmd text eol=crlf

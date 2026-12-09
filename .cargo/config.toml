@@ -1,0 +1,4 @@
+# MSVC builds: put the C runtime inside the EXE, so it needs no Visual C++ redistributable.
+# (GNU builds, the ones build.cmd and GitHub Actions make, need nothing either.)
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

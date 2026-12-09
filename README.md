@@ -16,7 +16,7 @@ Arc Raiders has no gamma slider, and NVIDIA's game filters are blocked in it. Ar
 - **Your own profiles.** Save the sliders under a name you choose, pick them again from a list, rename or delete them. They stay after a restart and mean the same on AMD and NVIDIA.
 - **Only on the game's screen.** With two monitors, the other one is left alone.
 - **Off on Alt-Tab**, back on when you return to the game. Also off when you exit ArcBright. If it is ever killed while on, it puts the screen back the next time it starts.
-- One small EXE, no installation, no runtime to download. English and Romanian.
+- One small EXE (about half a megabyte), no installation, nothing else to install: no .NET, no runtime. English and Romanian.
 
 ## Download and start
 
@@ -56,23 +56,44 @@ ArcBright does **not** touch the game: no injection, no reading or writing game 
 
 ## How it works
 
+Written in Rust with plain Win32 calls ([`windows-sys`](https://crates.io/crates/windows-sys)), no other libraries.
+
 | File | Does |
 |---|---|
-| [`src/Engine.cs`](src/Engine.cs) | Watches the window in front (`SetWinEventHook`, plus a 1 s check) and turns the colours on or off |
-| [`src/GammaController.cs`](src/GammaController.cs) | Builds the curve on top of the display's own ramp, `SetDeviceGammaRamp`, steps back if Windows refuses |
-| [`src/AmdColor.cs`](src/AmdColor.cs) | AMD Display Library (`atiadlxx.dll`): finds the AMD display behind the Windows screen, sets saturation |
-| [`src/NvidiaColor.cs`](src/NvidiaColor.cs) | NVAPI (`nvapi64.dll`): finds the NVIDIA display behind the Windows screen, sets digital vibrance |
-| [`src/Recovery.cs`](src/Recovery.cs) | Saves the original values to disk while a change is on, restores them after a crash |
-| [`src/MainForm.cs`](src/MainForm.cs) | The window, tray icon, hotkey and settings |
-| [`src/Profiles.cs`](src/Profiles.cs) | Your own profiles in `profiles.ini`; [`src/NameDialog.cs`](src/NameDialog.cs) asks for the name |
+| [`src/engine.rs`](src/engine.rs) | Watches the window in front (`SetWinEventHook`, plus a 1 s check) and turns the colours on or off |
+| [`src/gamma.rs`](src/gamma.rs) | Builds the curve on top of the display's own ramp, `SetDeviceGammaRamp`, steps back if Windows refuses |
+| [`src/amd.rs`](src/amd.rs) | AMD Display Library (`atiadlxx.dll`): finds the AMD display behind the Windows screen, sets saturation |
+| [`src/nvidia.rs`](src/nvidia.rs) | NVAPI (`nvapi64.dll`): finds the NVIDIA display behind the Windows screen, sets digital vibrance |
+| [`src/recovery.rs`](src/recovery.rs) | Saves the original values to disk while a change is on, restores them after a crash |
+| [`src/ui.rs`](src/ui.rs) | The window, tray icon, hotkey and settings |
+| [`src/profiles.rs`](src/profiles.rs) | Your own profiles in `profiles.ini`; [`src/namedlg.rs`](src/namedlg.rs) asks for the name |
+| [`src/settings.rs`](src/settings.rs) | `settings.ini` |
+| [`src/diag.rs`](src/diag.rs), [`src/tests.rs`](src/tests.rs) | `--diag` and the built-in tests |
 
-Settings are kept in `%APPDATA%\ArcBright\settings.ini`, your own profiles next to it in `profiles.ini`. It is plain text, one `[Name]` section per profile with the four slider values, and it is written the moment you save, rename or delete. Colour is stored in ArcBright's own units, so the same file works on an AMD and an NVIDIA PC: copy it over to take your profiles along.
+Settings are kept in `%APPDATA%\ArcBright\settings.ini`, your own profiles next to it in `profiles.ini`. It is plain text, one `[Name]` section per profile with the four slider values, and it is written the moment you save, rename or delete. Colour is stored in ArcBright's own units, so the same file works on an AMD and an NVIDIA PC: copy it over to take your profiles along. Version 2 (Rust) reads and writes the same files as version 1 (C#), so updating keeps your settings and profiles.
 
-**Something wrong?** Run `ArcBright.exe --diag` and attach `%APPDATA%\ArcBright\diag.txt` to an [issue](../../issues). It lists your screens, what Windows accepts and what the AMD or NVIDIA driver reports, and the screen flashes briefly while it tests.
+**Something wrong?** Run `ArcBright.exe --diag` and attach `%APPDATA%\ArcBright\diag.txt` to an [issue](../../issues). It lists your screens, what Windows accepts and what the AMD or NVIDIA driver reports, and the screen flashes briefly while it tests. `ArcBright.exe --diag --read-only` only reads, nothing flashes.
 
 ## Build it yourself
 
-Windows already has the compiler. Run `build.cmd`; it writes `bin\ArcBright.exe`.
+Needs [Rust](https://rustup.rs) (the `x86_64-pc-windows-gnu` or `-msvc` toolchain). Run `build.cmd`: it runs `cargo build --release`, then [`tools/stamp.rs`](tools/stamp.rs) puts the icon, the manifest (per-monitor DPI, common controls 6) and the version info into `bin\ArcBright.exe`.
+
+`windows-sys` stays on 0.60 on purpose: newer versions link through `raw-dylib`, which on the GNU toolchain needs `dlltool` and an assembler that rustup does not ship.
+
+`ArcBright.exe --self-test report.txt` checks the file formats, profiles and the gamma curve without touching the display. Version 1, in C#, is in the git history.
+
+The EXEs in Releases are built by GitHub Actions from this repository ([`build.yml`](.github/workflows/build.yml)), the same way: `build.cmd`, then the self-test.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers and reviewers: [Rosan-Adrian](https://github.com/Rosan-Adrian)
+- Approvers: [Rosan-Adrian](https://github.com/Rosan-Adrian)
+
+Only EXEs built by GitHub Actions from this repository are signed, and each release is approved by hand before it is signed.
+
+**Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Its one link, *GitHub*, opens this page in your browser when you click it.
 
 ## Remove it
 
@@ -94,6 +115,7 @@ Untick *Start with Windows*, right-click the tray icon → *Exit*, delete `ArcBr
 - Închizi fereastra și ArcBright rămâne lângă ceas; click dreapta pe soare → *Ieșire*.
 - **HDR** trebuie să fie oprit în Windows.
 - **Deblochează (admin)…** permite valori mai mari; funcționează după o repornire.
+- Din 2.0.0 e scris în Rust: un singur EXE mic, fără .NET. Păstrează setările și profilele de la versiunea 1.
 - Nu atinge jocul: nu injectează nimic, nu citește memoria jocului, nu apasă taste. Totuși, folosește-l pe propria răspundere.
 
 ---

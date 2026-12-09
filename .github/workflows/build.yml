@@ -1,0 +1,108 @@
+# Builds ArcBright.exe on GitHub's own Windows machines and runs the self-test, on every push.
+# On a version tag (v2.0.1) it also:
+#   - has the EXE signed through SignPath, once the SIGNPATH_API_TOKEN secret and the
+#     SIGNPATH_ORGANIZATION_ID variable are set (each release is approved by hand in SignPath);
+#   - makes a draft release with the EXE and its SHA-256. The draft is published by hand.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: write # the draft release
+      actions: read # SignPath fetches the uploaded EXE
+    env:
+      # The same toolchain as the local build: the EXE needs no Visual C++ runtime.
+      RUSTUP_TOOLCHAIN: stable-x86_64-pc-windows-gnu
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") {
+            Write-Error "Tag $env:GITHUB_REF_NAME does not match version $v in Cargo.toml"
+            exit 1
+          }
+
+      - name: Rust
+        run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+
+      - name: Build
+        shell: cmd
+        run: build.cmd
+
+      - name: Self-test
+        shell: pwsh
+        run: |
+          $p = Start-Process "$pwd\bin\ArcBright.exe" -ArgumentList '--self-test', "$pwd\self-test.txt" -Wait -PassThru
+          Get-Content self-test.txt
+          exit $p.ExitCode
+
+      - name: Upload the unsigned EXE
+        id: upload-unsigned
+        uses: actions/upload-artifact@v7
+        with:
+          name: ArcBright-unsigned
+          path: bin/ArcBright.exe
+          if-no-files-found: error
+
+      - name: Sign with SignPath
+        if: github.ref_type == 'tag' && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'ArcBright' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600 # time to approve the release in SignPath
+          output-artifact-directory: signed
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+
+      - name: Check the signature
+        if: github.ref_type == 'tag' && env.SIGNPATH_API_TOKEN != ''
+        shell: pwsh
+        run: |
+          $s = Get-AuthenticodeSignature signed\ArcBright.exe
+          "$($s.Status): $($s.SignerCertificate.Subject)"
+          if ($s.Status -ne 'Valid') { exit 1 }
+          Copy-Item signed\ArcBright.exe bin\ArcBright.exe -Force
+
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = '${{ steps.version.outputs.version }}'
+          $hash = (Get-FileHash bin\ArcBright.exe -Algorithm SHA256).Hash
+          $signed = (Get-AuthenticodeSignature bin\ArcBright.exe).Status -eq 'Valid'
+          $lines = @(
+            '(What changed.)',
+            '',
+            "SHA-256 of ArcBright.exe: ``$hash``",
+            ''
+          )
+          if ($signed) {
+            $lines += 'Signed. [Code signing policy](https://github.com/${{ github.repository }}#code-signing-policy)'
+          } else {
+            $lines += 'Not signed: Windows may show "Windows protected your PC". Click More info, then Run anyway.'
+          }
+          gh release create $env:GITHUB_REF_NAME bin\ArcBright.exe --draft --title "ArcBright $v" --notes ($lines -join "`n")
